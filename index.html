@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>五行養生配對</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#14503a;color:#fff;font-family:"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;display:flex;flex-direction:column;align-items:center;padding:14px;min-height:100vh}
+h1{font-size:1.5rem;letter-spacing:.1em}
+nav{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:10px 0}
+button{font:inherit;cursor:pointer;border:0;border-radius:99px;padding:7px 15px;background:#ffffff26;color:#fff}
+button.on{background:#fff;color:#14503a;font-weight:700}
+#msg{min-height:3.2em;text-align:center;max-width:520px;line-height:1.6}
+#stat{font-size:.9rem;opacity:.85}
+#board{position:relative;width:min(96vw,540px,calc(100vh - 270px));min-width:320px;aspect-ratio:1;margin:6px 0;container-type:inline-size}
+.petal{position:absolute;width:37%;height:37%;border-radius:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqw;border:.7cqw solid #fff;cursor:pointer;transition:background .3s,scale .15s}
+.petal.over{scale:1.07}
+.petal b{font-size:7cqw;line-height:1.1}
+.petal small{font-size:3.2cqw}
+.got{display:flex;flex-wrap:wrap;justify-content:center;gap:1cqw;max-width:92%}
+.got span{background:#fff;color:#222;border-radius:99px;padding:0 1.8cqw;font-size:3.2cqw;font-weight:700}
+#body{position:absolute;left:50%;top:51%;width:19%;transform:translate(-50%,-50%);pointer-events:none}
+#tray{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:540px;min-height:70px}
+.chip{background:radial-gradient(#fff 55%,#cde9fb);color:#222;width:66px;height:66px;border-radius:50%;font-weight:700;font-size:1.05rem;padding:0;touch-action:none;user-select:none;box-shadow:0 3px 0 #0005;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2}
+.chip.sel{outline:4px solid #ffd54a}
+.chip.drag{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-50%)}
+.shake{animation:s .35s}
+@keyframes s{25%{margin-left:-10px}75%{margin-left:10px}}
+</style>
+</head>
+<body>
+<h1>五行養生配對</h1>
+<nav id="nav"></nav>
+<div id="msg" aria-live="polite"></div>
+<div id="stat"></div>
+<div id="board">
+  <svg id="body" viewBox="0 0 100 200" aria-hidden="true">
+    <g fill="#fff"><circle cx="50" cy="22" r="18"/><path d="M32 45h36l24 62-11 5-17-40v50l4 72H54l-4-60-4 60H32l4-72V72L19 112 8 107z"/></g>
+    <path d="M48 56Q36 58 38 80H48zM52 56Q64 58 62 80H52z" fill="#e8b23c"/>
+    <circle cx="55" cy="72" r="5" fill="#c8202c"/>
+    <path d="M37 84Q55 80 58 86Q48 98 37 94z" fill="#3d8b40"/>
+    <ellipse cx="43" cy="106" rx="4" ry="7" fill="#333"/><ellipse cx="57" cy="106" rx="4" ry="7" fill="#333"/>
+  </svg>
+</div>
+<div id="tray"></div>
+
+<script>
+const O=[
+ {organ:'肝',el:'木',color:'青',hex:'#2f8f46',taste:'酸',foods:['🍊 橘子','🔴 山楂']},
+ {organ:'心',el:'火',color:'赤',hex:'#c62430',taste:'苦',foods:['🌱 蓮子心','🥒 苦瓜']},
+ {organ:'脾',el:'土',color:'黃',hex:'#e3a712',taste:'甘',foods:['🍌 香蕉','🍠 山藥']},
+ {organ:'肺',el:'金',color:'白',hex:'#f4f1e8',taste:'辛',foods:['🌿 紫蘇','🧅 蔥薑']},
+ {organ:'腎',el:'水',color:'黑',hex:'#222',taste:'鹹',foods:['🥬 海帶','🦪 牡蠣']}
+];
+const MODES=['📖 認識','① 配五味','② 配五色','③ 配食材','⚡ 快問快答'];
+const HELP=[
+ '點一下各個臟腑，記住它的五行、五色與五味。',
+ '把「五味」拖到對應的臟腑（也可以先點圓牌，再點臟腑）。',
+ '把「五色」拖到對應的臟腑。',
+ '把食材拖到對應的臟腑。提示：想想它的味道屬性。',
+ '看題目，點出正確的臟腑！共 10 題。'
+];
+const $=id=>document.getElementById(id);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+let mode=0,sel=null,left=0,wrong=0,q=null,qn=0,score=0,locked=false,timer;
+
+const petals=O.map((o,i)=>{
+  const p=document.createElement('div'),a=(-90+i*72)*Math.PI/180;
+  p.className='petal';p.tabIndex=0;p.setAttribute('role','button');
+  p.style.left=50+31*Math.cos(a)+'%';p.style.top=51+31*Math.sin(a)+'%';
+  p.onclick=()=>tap(i);
+  p.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tap(i)}};
+  $('board').appendChild(p);return p;
+});
+MODES.forEach((m,i)=>{const b=document.createElement('button');b.textContent=m;b.onclick=()=>start(i);$('nav').appendChild(b)});
+
+function paint(i,colored){
+  const p=petals[i],o=O[i];
+  p.style.background=colored?o.hex:'#8a948f';
+  p.style.color=colored&&(o.color==='白'||o.color==='黃')?'#222':'#fff';
+}
+function label(i,sub){petals[i].innerHTML=`<b>${O[i].organ}</b><small>${sub}</small><div class="got"></div>`}
+function add(i,text){const s=document.createElement('span');s.textContent=text;petals[i].querySelector('.got').appendChild(s)}
+function say(t){$('msg').textContent=t}
+
+function start(m){
+  clearTimeout(timer);document.querySelectorAll('.chip.drag').forEach(c=>c.remove());
+  mode=m;sel=null;wrong=0;locked=false;
+  [...$('nav').children].forEach((b,i)=>b.classList.toggle('on',i===m));
+  $('tray').innerHTML='';$('stat').textContent='';say(HELP[m]);
+  O.forEach((o,i)=>{
+    // 配五色與快問快答時不顯示顏色，避免洩漏答案
+    paint(i,m!==2&&m!==4);
+    label(i,m===0?`${o.el}・${o.color}・${o.taste}`:'');
+  });
+  if(m===1)chips(O.map((o,i)=>[o.taste,i]));
+  if(m===2)chips(O.map((o,i)=>[o.color,i]));
+  if(m===3)chips(O.flatMap((o,i)=>o.foods.map(f=>[f,i])));
+  if(m===4){qn=0;score=0;ask()}
+}
+
+function chips(list){
+  left=list.length;
+  shuffle(list).forEach(([text,i])=>{
+    const c=document.createElement('button');
+    c.className='chip';c.dataset.i=i;c.dataset.t=text;
+    c.innerHTML=text.split(' ').map(s=>`<span>${s}</span>`).join('');
+    let x,y,moved,ghost;
+    const over=e=>document.elementFromPoint(e.clientX,e.clientY)?.closest('.petal');
+    const clear=()=>{ghost?.remove();ghost=null;c.style.opacity='';petals.forEach(p=>p.classList.remove('over'))};
+    c.onpointerdown=e=>{x=e.clientX;y=e.clientY;moved=false;c.setPointerCapture(e.pointerId)};
+    c.onpointermove=e=>{
+      if(!c.hasPointerCapture(e.pointerId))return;
+      if(!moved&&Math.hypot(e.clientX-x,e.clientY-y)<8)return;
+      moved=true;
+      if(!ghost){ghost=c.cloneNode(true);ghost.classList.add('drag');document.body.appendChild(ghost);c.style.opacity=.3}
+      ghost.style.left=e.clientX+'px';ghost.style.top=e.clientY+'px';
+      const t=over(e);petals.forEach(p=>p.classList.toggle('over',p===t));
+    };
+    c.onpointerup=e=>{if(!moved)return;clear();const t=over(e);if(t)place(c,petals.indexOf(t))};
+    c.onpointercancel=clear;
+    c.onclick=()=>{
+      if(moved){moved=false;return}
+      sel?.classList.remove('sel');sel=sel===c?null:c;sel?.classList.add('sel');
+    };
+    $('tray').appendChild(c);
+  });
+}
+
+function shake(el){el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake')}
+
+function place(c,i){
+  const t=c.dataset.t,ans=+c.dataset.i,o=O[ans];
+  if(i!==ans){wrong++;shake(petals[i]);say(`再想想！「${t}」不屬於${O[i].organ}。`);return}
+  if(mode===2)paint(i,true);
+  add(i,t.split(' ').pop());c.remove();sel=null;left--;
+  say(`答對了！${o.organ}屬${o.el}，色${o.color}、味${o.taste}。`);
+  if(!left){
+    say(`🎉 全部完成！答錯 ${wrong} 次。`);
+    const b=document.createElement('button');b.className='on';
+    b.textContent='下一關 →';b.onclick=()=>start(mode+1);
+    $('tray').appendChild(b);
+  }
+}
+
+function ask(){
+  locked=false;
+  O.forEach((_,i)=>{paint(i,false);label(i,'')});
+  const prev=q;
+  do{
+    const i=Math.random()*5|0,k=['el','color','taste','food'][Math.random()*4|0];
+    const v=k==='food'?O[i].foods[Math.random()*2|0]:O[i][k];
+    q={i,k,v};
+  }while(prev&&prev.v===q.v);
+  qn++;
+  const name={el:'五行',color:'五色',taste:'五味',food:'食材'}[q.k];
+  say(`第 ${qn} 題：${name}「${q.v}」對應哪一個臟腑？`);
+  $('stat').textContent=`得分 ${score} / ${qn-1}`;
+}
+
+function tap(i){
+  const o=O[i];
+  if(mode===0){say(`${o.organ}：五行屬${o.el}，五色為${o.color}，五味為${o.taste}。例：${o.foods.join('、')}`);return}
+  if(mode<4){if(sel)place(sel,i);return}
+  if(locked||!q)return;
+  locked=true;
+  const a=O[q.i],ok=i===q.i;
+  if(ok)score++;else shake(petals[i]);
+  paint(q.i,true);label(q.i,`${a.el}・${a.color}・${a.taste}`);
+  say(`${ok?'⭕ 答對了！':'❌ 答錯了。'}正確答案：${a.organ}（${a.el}・${a.color}・${a.taste}）`);
+  $('stat').textContent=`得分 ${score} / ${qn}`;
+  timer=setTimeout(()=>{
+    if(qn<10)return ask();
+    q=null;
+    say(`🏆 挑戰結束！你得到 ${score} / 10 分。${score===10?'五行大師！':'再玩一次會更熟！'}`);
+    const b=document.createElement('button');b.className='on';b.textContent='再挑戰一次';b.onclick=()=>start(4);
+    $('tray').appendChild(b);
+  },ok?1100:2200);
+}
+start(0);
+</script>
+</body>
+</html>
